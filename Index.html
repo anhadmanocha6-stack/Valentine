@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Be My Valentine 💘</title>
+<style>
+  :root{
+    --bg:#fff0f6;
+    --card:#fff;
+    --accent:#ff3b6b;
+    --muted:#8b8b8b;
+    --shadow: 0 8px 24px rgba(0,0,0,0.08);
+    --btn-shadow: 0 6px 18px rgba(0,0,0,0.12);
+  }
+  html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+  body{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: radial-gradient(circle at 10% 10%, #fff4f6, var(--bg) 30%);
+    padding:24px;
+    color:#222;
+  }
+  .card{
+    width:100%;
+    max-width:720px;
+    background:var(--card);
+    border-radius:16px;
+    box-shadow:var(--shadow);
+    padding:32px;
+    text-align:center;
+  }
+  h1{
+    margin:0 0 8px 0;
+    font-size:28px;
+    letter-spacing:-0.02em;
+    color: #2b2b2b;
+  }
+  p.lead{
+    margin:0 0 28px 0;
+    color:var(--muted);
+    font-size:15px;
+  }
+
+  .btn-row{
+    position:relative;
+    height:160px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:28px;
+  }
+
+  .btn{
+    appearance:none;
+    border:0;
+    outline:0;
+    cursor:pointer;
+    font-weight:700;
+    font-size:20px;
+    padding:20px 36px;
+    border-radius:14px;
+    box-shadow:var(--btn-shadow);
+    transition:transform .12s ease, box-shadow .12s ease;
+    user-select:none;
+    touch-action:manipulation;
+  }
+
+  .btn:active{transform:translateY(2px); box-shadow:0 4px 12px rgba(0,0,0,0.10);}
+
+  .yes{
+    background:linear-gradient(180deg, #ff6b8a, var(--accent));
+    color:white;
+  }
+  .no{
+    background:transparent;
+    color:var(--accent);
+    border:2px solid var(--accent);
+  }
+
+  /* container that bounds the moving NO button */
+  .arena{
+    position:relative;
+    width:100%;
+    max-width:640px;
+    margin:0 auto;
+    height:150px;
+    border-radius:12px;
+    overflow:hidden;
+  }
+
+  /* initial positions */
+  .no {
+    position:absolute;
+    left:calc(50% + 110px);
+    transform:translate(-50%, -50%);
+    top:50%;
+  }
+  .yes{
+    position:absolute;
+    left:calc(50% - 110px);
+    transform:translate(-50%, -50%);
+    top:50%;
+  }
+
+  /* tiny instruction */
+  .hint{margin-top:18px;color:var(--muted);font-size:13px;}
+
+  /* hearts/confetti */
+  .hearts{position:fixed;left:0;top:0;pointer-events:none;z-index:9999;width:100%;height:100%;overflow:visible;}
+
+  /* small responsive adjustments */
+  @media (max-width:520px){
+    .btn{font-size:18px;padding:18px 28px;border-radius:12px;}
+    .btn-row{height:140px}
+    .no{left:calc(50% + 90px)}
+    .yes{left:calc(50% - 90px)}
+  }
+</style>
+</head>
+<body>
+  <div class="card" role="main" aria-labelledby="headline">
+    <h1 id="headline">Will you be my Valentine?</h1>
+    <p class="lead">Pick an answer — but fair warning: one of these buttons is very shy.</p>
+
+    <div class="arena" id="arena" aria-hidden="false">
+      <button class="btn yes" id="yesBtn" aria-label="Yes, I'll be your Valentine">YES 💖</button>
+      <button class="btn no" id="noBtn" aria-label="No, I won't be your Valentine">NO 😅</button>
+    </div>
+
+    <p class="hint">Tip: try to catch the NO button. (Or don't — it's shy.)</p>
+  </div>
+
+  <div class="hearts" id="hearts"></div>
+
+<script>
+/*
+  Behavior summary:
+  - NO button dodges the cursor (pointerenter/mouseover) and touch (touchstart).
+  - If NO receives focus via keyboard, it'll immediately move away (so Enter/Space can't activate it).
+  - Click on NO is prevented and instead it moves.
+  - YES triggers a celebration animation and a sweet message.
+*/
+
+(function(){
+  const arena = document.getElementById('arena');
+  const noBtn = document.getElementById('noBtn');
+  const yesBtn = document.getElementById('yesBtn');
+  const heartsDiv = document.getElementById('hearts');
+
+  // keep track of attempts so the NO button doesn't teleport off-screen repeatedly
+  let attempts = 0;
+
+  // helper: get random integer in [min, max]
+  function randInt(min, max){ return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+  // compute a safe random position inside the arena for the NO button
+  function moveNoButton(reason){
+    const rect = arena.getBoundingClientRect();
+    const noRect = noBtn.getBoundingClientRect();
+    // Compute available space (we'll place the button with center inside arena padding)
+    const padding = 8; // little margin from edges
+    const minX = rect.left + padding + noRect.width/2;
+    const maxX = rect.right - padding - noRect.width/2;
+    const minY = rect.top + padding + noRect.height/2;
+    const maxY = rect.bottom - padding - noRect.height/2;
+
+    // In case arena is too small, fallback to swapping X position with YES
+    if (maxX <= minX || maxY <= minY){
+      // swap positions with yes
+      const yesLeft = yesBtn.style.left;
+      yesBtn.style.left = noBtn.style.left;
+      noBtn.style.left = yesLeft;
+      return;
+    }
+
+    // pick random coords within bounds
+    const centerX = randInt(minX, maxX);
+    const centerY = randInt(minY, maxY);
+
+    // convert to percentages relative to arena so layout remains stable across resizes
+    const percentX = ((centerX - rect.left) / rect.width) * 100;
+    const percentY = ((centerY - rect.top) / rect.height) * 100;
+
+    noBtn.style.left = percentX + '%';
+    noBtn.style.top = percentY + '%';
+    noBtn.style.transform = 'translate(-50%, -50%)';
+
+    attempts++;
+    // gentle hint if moved a lot
+    if (attempts === 6){
+      // change hint text briefly
+      const hint = document.querySelector('.hint');
+      const old = hint.textContent;
+      hint.textContent = "Okay you found me a few times. But can you actually click me? 😏";
+      setTimeout(()=> hint.textContent = old, 2500);
+    }
+  }
+
+  // make NO jump away on pointerover (covers mouse) and on mousemove near it
+  noBtn.addEventListener('pointerenter', (e) => {
+    // only dodge for real mouse/pointer; touch devices use touchstart
+    moveNoButton('pointerenter');
+  }, {passive:true});
+
+  // prevent clicks on NO: move instead of allowing the click
+  noBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    moveNoButton('click');
+  });
+
+  // keyboard accessibility: if NO gets focus, move it away immediately so Enter can't be used to activate it
+  noBtn.addEventListener('focus', (e) => {
+    // small timeout so focus isn't fighting immediate blur
+    setTimeout(()=> {
+      moveNoButton('focus');
+      // move focus back to YES so keyboard users aren't trapped
+      yesBtn.focus();
+    }, 40);
+  });
+
+  // prevent activation via keydown (Enter/Space) by moving and preventing default
+  noBtn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' '){
+      e.preventDefault();
+      moveNoButton('keydown');
+      yesBtn.focus();
+    }
+  });
+
+  // touch devices: when user touches the NO button, move it (so it's hard to tap)
+  noBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault(); // stop the touch from turning into a click
+    moveNoButton('touchstart');
+  }, {passive:false});
+
+  // small playful behavior: when user rapidly chases, swap positions sometimes
+  let lastMove = 0;
+  arena.addEventListener('mousemove', (e) => {
+    const now = Date.now();
+    // if the pointer is very close to the no button, move it
+    const nb = noBtn.getBoundingClientRect();
+    const dx = e.clientX - (nb.left + nb.width/2);
+    const dy = e.clientY - (nb.top + nb.height/2);
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < 110 && now - lastMove > 180){
+      lastMove = now;
+      moveNoButton('chase');
+    }
+  });
+
+  // YES button click: show a little heart/confetti animation and a message
+  yesBtn.addEventListener('click', (e) => {
+    showHearts();
+    showMessage();
+  });
+
+  function showMessage(){
+    // replace card content with a cute response
+    const card = document.querySelector('.card');
+    card.innerHTML = `
+      <h1>She said YES! 🎉</h1>
+      <p class="lead">Legend has it this was the best decision of her life. Go celebrate (and be cute) 💖</p>
+      <div style="margin-top:20px;">
+        <button id="again" class="btn yes" style="padding:14px 20px;font-size:15px;border-radius:10px;">Make another</button>
+      </div>
+    `;
+    // attach again button behavior
+    setTimeout(()=> {
+      const again = document.getElementById('again');
+      if (again) again.addEventListener('click', ()=> location.reload());
+    }, 100);
+  }
+
+  // simple hearts animation: create many small heart elements that float up and fade
+  function showHearts(){
+    const count = 22;
+    for (let i=0;i<count;i++){
+      const el = document.createElement('div');
+      const size = randInt(10,28);
+      el.style.position = 'absolute';
+      el.style.left = (50 + randInt(-40,40)) + '%';
+      el.style.bottom = '-10px';
+      el.style.width = size + 'px';
+      el.style.height = size + 'px';
+      el.style.pointerEvents = 'none';
+      el.style.opacity = '0';
+      el.style.transform = 'translateX(-50%) rotate(' + randInt(-45,45) + 'deg)';
+      el.style.transition = 'transform 1200ms cubic-bezier(.2,.9,.2,1), opacity 1200ms linear';
+      el.innerHTML = '❤️';
+      el.style.fontSize = size + 'px';
+      heartsDiv.appendChild(el);
+      // animate with slight random delay
+      setTimeout(()=> {
+        el.style.opacity = '1';
+        el.style.transform = `translateX(${randInt(-60,60)}px) translateY(-${randInt(160,420)}px) rotate(${randInt(-180,180)}deg)`;
+      }, randInt(10,140));
+      // remove after animation
+      setTimeout(()=> {
+        el.style.opacity = '0';
+        setTimeout(()=> heartsDiv.removeChild(el), 800);
+      }, 1400 + randInt(0,400));
+    }
+  }
+
+  // ensure NO button starts in a good place relative to container size on load & resize
+  window.addEventListener('load', () => {
+    // pick a friendly initial spot (to the right)
+    noBtn.style.left = '68%';
+    noBtn.style.top = '50%';
+  });
+  window.addEventListener('resize', () => {
+    // nudge it back into arena bounds if needed
+    const rect = arena.getBoundingClientRect();
+    const nb = noBtn.getBoundingClientRect();
+    if (nb.right > rect.right || nb.left < rect.left || nb.bottom > rect.bottom || nb.top < rect.top){
+      // move to center-right again
+      noBtn.style.left = '68%';
+      noBtn.style.top = '50%';
+    }
+  });
+})();
+</script>
+</body>
+</html>
